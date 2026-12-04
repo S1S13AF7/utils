@@ -2,12 +2,28 @@
 # кодування UTF-8
 $now = microtime(true);
 version_compare(PHP_VERSION, '7.0', '>=') or die('PHP >= 7.0 required');
-set_time_limit(30);
+$host = strtolower((string)preg_replace('/:\d+$/','',(string)($_SERVER['HTTP_HOST'] ?? '')));
+$heavyMode = '';
+if ($host === 'localhost' || $host === '127.0.0.1' || $host === '::1') {
+	$heavyMode = 'локал';
+} elseif (preg_match('/^[a-z0-9-]+\.ngrok(?:-free)?\.(?:app|dev|io)$/i', $host)) {
+	$heavyMode = 'нгрок';
+}
 
-$DEADLINE = $now + 13.0;
-$PROTO    = 'https:/';
-$WB_HOST  = $PROTO . '/web.archive.org';
-$W3_NS    = 'http:/' . '/www.w3.org/1999/xhtml';
+if ($heavyMode !== '') {
+	set_time_limit(600);
+	@ini_set('memory_limit', '512M');
+	$DEADLINE = $now + 585.0;
+	$MAX_TRY_TIMEOUT = 600;
+} else {
+	set_time_limit(30);
+	$DEADLINE = $now + 13.0;
+	$MAX_TRY_TIMEOUT = 12;
+}
+
+$PROTO   = 'https:/';
+$WB_HOST = $PROTO . '/web.archive.org';
+$W3_NS   = 'http:/' . '/www.w3.org/1999/xhtml';
 
 function h($s) {
 	return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -46,7 +62,7 @@ function normalizeTargetUrl($raw) {
 }
 
 function fetchCdxRows($targetUrl) {
-	global $WB_HOST, $DEADLINE;
+	global $WB_HOST, $DEADLINE, $MAX_TRY_TIMEOUT;
 	$cdxUrl = $WB_HOST . '/cdx/search/cdx?url='
 		. rawurlencode($targetUrl)
 		. '&output=json&fl=timestamp,original,mimetype,statuscode,length,digest';
@@ -60,7 +76,8 @@ function fetchCdxRows($targetUrl) {
 		if ($rem < 3.0) {
 			throw new RuntimeException('Перевищено безпечний ліміт часу очікування Wayback CDX API');
 		}
-		$reqTimeout = max(3, min(12, (int)floor($rem - 1.0)));
+		$reqTimeout = max(3, min($MAX_TRY_TIMEOUT, (int)floor($rem - 1.0)));
+
 
 		$ch = curl_init($cdxUrl);
 		curl_setopt_array($ch, [
@@ -174,8 +191,11 @@ echo '<html xmlns="' . $W3_NS . '" xml:lang="uk" lang="uk">' . "\n";
 	</style>
 	<title><?php echo $targetUrl !== '' ? 'CDX: ' . h($targetUrl) : 'Wayback CDX'; ?></title>
 </head>
-<body>
-	<div class="hero">
+<body><?php if ($heavyMode !== '') {
+echo "\n\t<!-- виявлено {$heavyMode}:
+	врубаємо важкий режим -->"; }
+	echo "\n";
+	?>	<div class="hero">
 		<form class="search-form" method="get" action="">
 			<div class="search-cell-in">
 				<input type="text" name="url" class="search-input"
