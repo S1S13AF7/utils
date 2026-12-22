@@ -137,10 +137,7 @@ function fetchCdxRows($targetUrl) {
 	return array_reverse($rows);
 }
 
-$rawInput = $_GET['url'] ?? $_POST['url'] ?? '';
-if ($rawInput === '' && !empty($_SERVER['QUERY_STRING']) && strpos($_SERVER['QUERY_STRING'], '=') === false) {
-	$rawInput = rawurldecode($_SERVER['QUERY_STRING']);
-}
+$rawInput = (string)($_GET['url'] ?? $_POST['url'] ?? '');
 $targetUrl = normalizeTargetUrl($rawInput);
 $rows      = [];
 $error     = '';
